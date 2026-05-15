@@ -12,10 +12,10 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import kotlinx.coroutines.launch
-import java.io.File
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.io.File
 
 class ReportActivity : AppCompatActivity() {
 
@@ -26,7 +26,7 @@ class ReportActivity : AppCompatActivity() {
     private var latitude = 0.0
     private var longitude = 0.0
     private var imagePath = ""
-    private var selectedType = "Forest Fire"
+    private var selectedType = ""
     private var capturedBitmap: Bitmap? = null
 
     private val CAMERA_REQUEST = 100
@@ -66,7 +66,9 @@ class ReportActivity : AppCompatActivity() {
                     selectedType = types[position]
                 }
 
-                override fun onNothingSelected(parent: AdapterView<*>) {}
+                override fun onNothingSelected(parent: AdapterView<*>) {
+                    selectedType = ""
+                }
             }
 
         btnCamera.setOnClickListener { openCamera() }
@@ -74,8 +76,8 @@ class ReportActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener { saveReport(db) }
     }
 
+    // ---------------- CAMERA ----------------
     private fun openCamera() {
-
         if (ActivityCompat.checkSelfPermission(
                 this,
                 Manifest.permission.CAMERA
@@ -113,6 +115,7 @@ class ReportActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------- LOCATION ----------------
     private fun getLocation() {
 
         val client = LocationServices.getFusedLocationProviderClient(this)
@@ -139,12 +142,18 @@ class ReportActivity : AppCompatActivity() {
 
                     locationText.text = "Lat: $latitude\nLng: $longitude"
                 } else {
-                    Toast.makeText(this, "Enable GPS", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Enable GPS and try again", Toast.LENGTH_SHORT).show()
                 }
             }
     }
 
+    // ---------------- SAVE REPORT ----------------
     private fun saveReport(db: AppDatabase) {
+
+        if (selectedType.isEmpty()) {
+            Toast.makeText(this, "Select alert type", Toast.LENGTH_SHORT).show()
+            return
+        }
 
         if (capturedBitmap == null) {
             Toast.makeText(this, "Capture photo first", Toast.LENGTH_SHORT).show()
@@ -173,9 +182,12 @@ class ReportActivity : AppCompatActivity() {
         )
 
         lifecycleScope.launch {
-            db.alertDao().insert(alert)
-            try {
 
+            // Save locally (Room)
+            db.alertDao().insert(alert)
+
+            // Save to Firebase
+            try {
                 val firestore = FirebaseFirestore.getInstance()
 
                 val alertMap = hashMapOf(
@@ -183,7 +195,7 @@ class ReportActivity : AppCompatActivity() {
                     "description" to "User Report",
                     "latitude" to latitude,
                     "longitude" to longitude,
-                    "imagePath" to imagePath,
+                    "imageName" to File(imagePath).name,
                     "status" to "Reported",
                     "timestamp" to System.currentTimeMillis()
                 )
@@ -198,14 +210,15 @@ class ReportActivity : AppCompatActivity() {
 
             Toast.makeText(
                 this@ReportActivity,
-                "Report Saved 🌿",
-                Toast.LENGTH_SHORT
+                "Report submitted successfully 🌿",
+                Toast.LENGTH_LONG
             ).show()
 
             finish()
         }
     }
 
+    // ---------------- PERMISSIONS ----------------
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -216,11 +229,15 @@ class ReportActivity : AppCompatActivity() {
         if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) openCamera()
+        ) {
+            openCamera()
+        }
 
         if (requestCode == 200 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) getLocation()
+        ) {
+            getLocation()
+        }
     }
 }
